@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Setup Utility</title>
+<style>
+  :root{
+    --bios-bg:#0000a8;          /* classic setup blue */
+    --bios-panel:#0000a8;
+    --bios-text:#c0c0c0;        /* light grey */
+    --bios-bright:#ffffff;
+    --bios-memo:#7f7f9f;        /* grey unselectable */
+    --bios-title:#ffff00;       /* section titles */
+    --bios-hl-bg:#c0c0c0;       /* highlight bar */
+    --bios-hl-fg:#0000a8;
+    --bios-value:#00ffff;       /* cyan values */
+    --bios-frame:#c0c0c0;
+    --bios-bar-bg:#c0c0c0;
+    --bios-bar-fg:#000000;
+  }
+  .bios-root, .bios-root *{ box-sizing:border-box; margin:0; padding:0; }
+  .bios-root{
+    font-family:"Px437 IBM VGA8","Perfect DOS VGA 437","IBM Plex Mono","Courier New",monospace;
+    font-size:16px;
+    line-height:1.35;
+    background:var(--bios-bg);
+    color:var(--bios-text);
+    width:100%;
+    max-width:860px;
+    margin:0 auto;
+    user-select:none;
+    outline:none;
+  }
+  /* top bar */
+  .bios-topbar{
+    background:var(--bios-bar-bg);
+    color:var(--bios-bar-fg);
+    padding:2px 10px;
+    display:flex;
+    justify-content:space-between;
+    font-weight:bold;
+  }
+  .bios-frame{
+    border:2px solid var(--bios-frame);
+    margin:6px;
+    display:flex;
+    min-height:420px;
+  }
+  .bios-menu{
+    flex:1 1 62%;
+    padding:8px 6px;
+    border-right:2px solid var(--bios-frame);
+    overflow-y:auto;
+    max-height:60vh;
+  }
+  .bios-help{
+    flex:1 1 38%;
+    padding:8px 10px;
+  }
+  .bios-help h3{
+    color:var(--bios-bright);
+    font-size:inherit;
+    margin-bottom:6px;
+    text-align:center;
+    border-bottom:1px solid var(--bios-frame);
+    padding-bottom:4px;
+  }
+  .bios-help p{ white-space:pre-wrap; }
+
+  .bios-row{
+    display:flex;
+    justify-content:space-between;
+    padding:1px 8px;
+    white-space:pre;
+    cursor:default;
+  }
+  .bios-row .label{ overflow:hidden; text-overflow:ellipsis; }
+  .bios-row .value{ color:var(--bios-value); padding-left:12px; }
+
+  .bios-row.selectable{ cursor:pointer; }
+  .bios-row.selected{
+    background:var(--bios-hl-bg);
+    color:var(--bios-hl-fg);
+  }
+  .bios-row.selected .value{ color:var(--bios-hl-fg); font-weight:bold; }
+
+  .bios-row.memo{ color:var(--bios-memo); }
+  .bios-row.title{
+    color:var(--bios-title);
+    margin-top:6px;
+    font-weight:bold;
+  }
+  .bios-row.title::after{ content:""; }
+
+  /* bottom key legend */
+  .bios-keys{
+    background:var(--bios-bar-bg);
+    color:var(--bios-bar-fg);
+    padding:2px 10px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:2px 18px;
+  }
+  .bios-keys b{ font-weight:bold; }
+
+  @media (max-width:640px){
+    .bios-frame{ flex-direction:column; }
+    .bios-menu{ border-right:none; border-bottom:2px solid var(--bios-frame); max-height:none; }
+  }
+</style>
+</head>
+<body style="background:#000;">
+
+<div class="bios-root" id="bios" tabindex="0" aria-label="BIOS setup utility">
+  <div class="bios-topbar">
+    <span id="bios-title-left">PhoenixBIOS Setup Utility</span>
+    <span id="bios-breadcrumb">Main</span>
+  </div>
+  <div class="bios-frame">
+    <div class="bios-menu" id="bios-menu"></div>
+    <div class="bios-help">
+      <h3>Item Specific Help</h3>
+      <p id="bios-help-text"></p>
+    </div>
+  </div>
+  <div class="bios-keys">
+    <span><b>&uarr;&darr;</b> Select Item</span>
+    <span><b>&larr;&rarr;</b>/<b>+-</b> Change Value</span>
+    <span><b>Enter</b> Select &#9658; Sub-Menu</span>
+    <span><b>Esc</b> Back / Exit</span>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   JSON-formatted BIOS tree.
+   Item types:
+     title    – yellow section header, not selectable
+     memo     – grey informational text, not selectable
+     number   – numeric field  { value, min, max, step }
+     option   – enumerated field { value, options:[...] }
+     submenu  – link to a nested page { items:[...] }
+   Any item may carry "help" text shown in the right pane.
+   ============================================================ */
+const BIOS_TREE = {
+  "title": "Main",
+  "items": [
+    { "type": "title", "label": "System Overview" },
+    { "type": "memo",  "label": "BIOS Version : 2.17.1246" },
+    { "type": "memo",  "label": "Build Date   : 07/23/2026" },
+    { "type": "memo",  "label": "Processor    : 4 Core(s) @ 3.60GHz" },
+    { "type": "memo",  "label": "Total Memory : 32768 MB" },
+
+    { "type": "title", "label": "System Configuration" },
+    { "type": "option", "label": "System Time Format", "value": "24-Hour",
+      "options": ["24-Hour", "12-Hour"],
+      "help": "Selects the format used to display the system clock." },
+    { "type": "number", "label": "Boot Delay (sec)", "value": 3, "min": 0, "max": 30, "step": 1,
+      "help": "Number of seconds the system waits before booting.\n\nRange: 0..30" },
+    { "type": "option", "label": "Quick Boot", "value": "Enabled",
+      "options": ["Enabled", "Disabled"],
+      "help": "Skips certain POST tests to decrease the time needed to boot." },
+
+    { "type": "submenu", "label": "Advanced", "help": "Advanced chipset and CPU settings.",
+      "items": [
+        { "type": "title", "label": "CPU Configuration" },
+        { "type": "option", "label": "Hyper-Threading", "value": "Enabled",
+          "options": ["Enabled", "Disabled"],
+          "help": "Enables logical processors on cores that support it." },
+        { "type": "number", "label": "CPU Fan Target (RPM)", "value": 1800, "min": 600, "max": 4000, "step": 100,
+          "help": "Target fan speed under load.\n\nRange: 600..4000, step 100." },
+        { "type": "memo", "label": "Microcode Revision : 0xF4" },
+
+        { "type": "submenu", "label": "Onboard Devices", "help": "Configure integrated peripherals.",
+          "items": [
+            { "type": "option", "label": "Onboard Audio", "value": "Auto",
+              "options": ["Auto", "Enabled", "Disabled"],
+              "help": "Controls the integrated HD audio controller." },
+            { "type": "option", "label": "Onboard LAN", "value": "Enabled",
+              "options": ["Enabled", "Disabled"],
+              "help": "Controls the integrated network controller." },
+            { "type": "number", "label": "USB Ports Active", "value": 8, "min": 0, "max": 12, "step": 1,
+              "help": "Number of rear USB ports powered at boot." }
+          ]
+        }
+      ]
+    },
+
+    { "type": "submenu", "label": "Boot", "help": "Configure boot order and options.",
+      "items": [
+        { "type": "title", "label": "Boot Priority" },
+        { "type": "option", "label": "1st Boot Device", "value": "NVMe SSD",
+          "options": ["NVMe SSD", "SATA HDD", "USB", "Network"],
+          "help": "Device tried first at system startup." },
+        { "type": "option", "label": "2nd Boot Device", "value": "USB",
+          "options": ["NVMe SSD", "SATA HDD", "USB", "Network", "Disabled"],
+          "help": "Device tried if the first boot device fails." },
+        { "type": "option", "label": "Boot Logo", "value": "Disabled",
+          "options": ["Enabled", "Disabled"],
+          "help": "Shows the full-screen vendor logo during POST." },
+        { "type": "memo", "label": "Detected: 1 NVMe, 1 SATA, 2 USB devices" }
+      ]
+    },
+
+    { "type": "title", "label": "Security" },
+    { "type": "option", "label": "Secure Boot", "value": "Enabled",
+      "options": ["Enabled", "Disabled"],
+      "help": "Only allows signed operating system loaders to run." }
+  ]
+};
+
+/* ================= engine ================= */
+(function(){
+  const root   = document.getElementById('bios');
+  const menuEl = document.getElementById('bios-menu');
+  const helpEl = document.getElementById('bios-help-text');
+  const crumbEl= document.getElementById('bios-breadcrumb');
+
+  // navigation stack of {node, index}
+  const stack = [{ node: BIOS_TREE, index: firstSelectable(BIOS_TREE.items) }];
+
+  function firstSelectable(items){
+    const i = items.findIndex(isSelectable);
+    return i < 0 ? 0 : i;
+  }
+  function isSelectable(item){
+    return item.type === 'number' || item.type === 'option' || item.type === 'submenu';
+  }
+  function current(){ return stack[stack.length - 1]; }
+
+  function render(){
+    const { node, index } = current();
+    crumbEl.textContent = stack.map(f => f.node.title).join(' > ');
+    menuEl.innerHTML = '';
+
+    node.items.forEach((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'bios-row ' + item.type;
+      if (isSelectable(item)) row.classList.add('selectable');
+      if (i === index && isSelectable(item)) row.classList.add('selected');
+
+      const label = document.createElement('span');
+      label.className = 'label';
+
+      if (item.type === 'submenu'){
+        label.textContent = '\u25B8 ' + item.label;   /* > marker on the left */
+        row.appendChild(label);
+      } else if (item.type === 'number' || item.type === 'option'){
+        label.textContent = '  ' + item.label;
+        const value = document.createElement('span');
+        value.className = 'value';
+        value.textContent = '[' + item.value + ']';
+        row.appendChild(label);
+        row.appendChild(value);
+      } else { /* title / memo */
+        label.textContent = item.label;
+        row.appendChild(label);
+      }
+
+      if (isSelectable(item)){
+        row.addEventListener('click', () => {
+          current().index = i;
+          if (item.type === 'submenu') enter(item);
+          else render();
+          root.focus();
+        });
+        if (item.type !== 'submenu'){
+          row.addEventListener('dblclick', () => { changeValue(item, +1); render(); });
+        }
+      }
+      menuEl.appendChild(row);
+    });
+
+    const sel = node.items[index];
+    helpEl.textContent = (sel && sel.help) ? sel.help :
+      (sel && sel.type === 'submenu' ? 'Press Enter to open sub-menu.' : '');
+    const selRow = menuEl.querySelector('.selected');
+    if (selRow) selRow.scrollIntoView({ block: 'nearest' });
+  }
+
+  function move(dir){
+    const frame = current();
+    const items = frame.node.items;
+    let i = frame.index;
+    for (let n = 0; n < items.length; n++){
+      i = (i + dir + items.length) % items.length;
+      if (isSelectable(items[i])) { frame.index = i; break; }
+    }
+    render();
+  }
+
+  function changeValue(item, dir){
+    if (item.type === 'number'){
+      const step = item.step || 1;
+      const min  = (item.min !== undefined) ? item.min : -Infinity;
+      const max  = (item.max !== undefined) ? item.max :  Infinity;
+      item.value = Math.min(max, Math.max(min, Number(item.value) + dir * step));
+    } else if (item.type === 'option'){
+      const idx = item.options.indexOf(item.value);
+      item.value = item.options[(idx + dir + item.options.length) % item.options.length];
+    }
+  }
+
+  function enter(item){
+    stack.push({ node: { title: item.label, items: item.items }, index: firstSelectable(item.items) });
+    render();
+  }
+  function back(){
+    if (stack.length > 1){ stack.pop(); render(); }
+  }
+
+  root.addEventListener('keydown', (e) => {
+    const frame = current();
+    const item  = frame.node.items[frame.index];
+    switch (e.key){
+      case 'ArrowUp':   move(-1); break;
+      case 'ArrowDown': move(+1); break;
+      case 'ArrowLeft': case '-': case '_':
+        if (item && item.type !== 'submenu'){ changeValue(item, -1); render(); }
+        break;
+      case 'ArrowRight': case '+': case '=':
+        if (item && item.type !== 'submenu'){ changeValue(item, +1); render(); }
+        break;
+      case 'Enter':
+        if (item && item.type === 'submenu') enter(item);
+        else if (item){ changeValue(item, +1); render(); }
+        break;
+      case 'Escape': back(); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  render();
+  root.focus();
+})();
+</script>
+</body>
+</html>
